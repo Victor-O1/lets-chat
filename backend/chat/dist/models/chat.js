@@ -1,0 +1,7 @@
+import mongoose, { Document, Schema } from "mongoose";
+const schema = new Schema({
+    users: [{ type: String, required: true }],
+    latest_message: { text: String, sender: String },
+}, { timestamps: true });
+export const Chat = mongoose.model("Chat", schema);
+//# sourceMappingURL=chat.js.map
