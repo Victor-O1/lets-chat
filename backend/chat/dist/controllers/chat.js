@@ -41,7 +41,7 @@ export const getAllChats = TryCatch(async (req, res) => {
             seen: false,
         });
         try {
-            const { data } = await axios.get(`${process.env.USER_SERVICE}/api/user/${otherUserId}`);
+            const { data } = await axios.get(`${process.env.USER_SERVICE}/api/v1/user/${otherUserId}`);
             return {
                 user: data,
                 chat: {
@@ -124,5 +124,55 @@ export const sendMessage = TryCatch(async (req, res) => {
     }, { new: true });
     //emit to socket
     res.status(201).json({ message: newMessage, senderId, otherUserId });
+});
+export const getMessagesByChat = TryCatch(async (req, res) => {
+    const userId = req.user?._id;
+    const { chatId } = req.params;
+    if (!userId) {
+        return res.status(401).json({ message: "Unauthorized" });
+    }
+    if (!chatId) {
+        return res.status(400).json({ message: "Please provide chatId" });
+    }
+    const chat = await Chat.findById(chatId);
+    if (!chat) {
+        return res.status(404).json({ message: "Chat with the id not found" });
+    }
+    const isUserInChat = chat.users.some((id) => id.toString() === userId.toString());
+    if (!isUserInChat) {
+        return res.status(401).json({
+            message: "Unauthorized. You are not a participant of this chat",
+        });
+    }
+    const messagesToMarkSeen = await Messages.find({
+        chatId: chatId,
+        sender: { $ne: userId },
+        seen: false,
+    });
+    await Messages.updateMany({
+        chatId: chatId,
+        sender: { $ne: userId },
+        seen: false,
+    }, { seen: true, seenAt: new Date() });
+    const messages = await Messages.find({ chatId: chatId }).sort({
+        createdAt: 1,
+    });
+    const otherUserId = chat.users.find((id) => id.toString() !== userId.toString());
+    try {
+        const { data } = await axios.get(`${process.env.USER_SERVICE}/api/v1/user/${otherUserId}`);
+        if (!otherUserId) {
+            return res.status(403).json({ message: "No other user found" });
+        }
+        //socket emit to other user that messages have been seen
+        res.status(200).json({ messages, user: data });
+    }
+    catch (e) {
+        console.log("Error fetching user data for chat:", e);
+        res.json({
+            messages,
+            user: { _id: otherUserId, name: "Unknown User", email: "", pic: "" },
+        });
+        return;
+    }
 });
 //# sourceMappingURL=chat.js.map
